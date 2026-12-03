@@ -21,7 +21,7 @@ def calculate_service_buildings_based_elec(grid_gdf, app_config, total_services_
     if not all(col in grid_gdf.columns for col in [app_config.COL_BUILDINGS_SUM, app_config.COL_RES_BUI, app_config.PROB_ELEC_COL]):
         raise KeyError("One or more required columns for service building electricity calculation are missing.")
 
-    grid_gdf[app_config.COL_SER_BUI] = grid_gdf[app_config.COL_BUILDINGS_SUM] - grid_gdf[app_config.COL_RES_BUI]
+    grid_gdf[app_config.COL_SER_BUI] = (grid_gdf[app_config.COL_BUILDINGS_SUM] - grid_gdf[app_config.COL_RES_BUI]).clip(lower=0.0)
     grid_gdf[app_config.COL_SER_BUI_ACC] = grid_gdf[app_config.COL_SER_BUI] * grid_gdf[app_config.PROB_ELEC_COL]
 
     total_ser_bui_with_access = grid_gdf[app_config.COL_SER_BUI_ACC].sum()
