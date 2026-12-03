@@ -445,6 +445,19 @@ def estimate_hh_with_access(grid_gdf, app_config, data_HH, df_HH_buildings=None)
         # Add national summary row
         df_sum = df_HH_buildings.sum(numeric_only=True)
         df_sum[app_config.COL_ADMIN_NAME] = 'National'
+        # Recalculate household sizes and building shares from national sums (ratios/averages, not sums)
+        df_sum['size_HH_urban'] = safe_divide(df_sum[app_config.COL_POP_URBAN], df_sum['HH_urban'])
+        df_sum['size_HH_rural'] = safe_divide(df_sum[app_config.COL_POP_RURAL], df_sum['HH_rural'])
+        df_sum['shareRuralBuild'] = safe_divide(df_sum['ruralBuildings'], df_sum['totalBuildings'])
+        df_sum['shareUrbanBuild'] = safe_divide(df_sum['urbanBuildings'], df_sum['totalBuildings'])
+        df_sum['shareUrbanResBui'] = safe_divide(
+            df_sum['HH_urban'],
+            app_config.NB_OF_HH_PER_RES_BUILDING_URBAN * df_sum['urbanBuildings'],
+        )
+        df_sum['shareRuralResBui'] = safe_divide(
+            df_sum['HH_rural'],
+            app_config.NB_OF_HH_PER_RES_BUILDING_RURAL * df_sum['ruralBuildings'],
+        )
         # Recalculate rates for National summary
         df_sum['accessRateHH'] = safe_divide(df_sum[app_config.COL_HH_WITH_ACCESS], df_sum['HH_total'])
         df_sum['accessRateHH_urban'] = safe_divide(df_sum[app_config.COL_HH_WITH_ACCESS_URB], df_sum['HH_urban'])
@@ -457,6 +470,7 @@ def estimate_hh_with_access(grid_gdf, app_config, data_HH, df_HH_buildings=None)
 
         df_sum = pd.DataFrame(df_sum).T.set_index(app_config.COL_ADMIN_NAME)
         df_HH_buildings = pd.concat([df_HH_buildings, df_sum])
+        df_HH_buildings.index.name = 'region'
 
         filename = f"dataHH_region_{app_config.ACTIVE_COUNTRY}.csv"
         output_csv_path = app_config.RESIDENTIAL_OUTPUT_DIR / filename
