@@ -3,25 +3,107 @@ import pandas as pd
 import numpy as np
 
 
-def determine_location_status(grid_gdf, app_config):
+def determine_location_status(grid_gdf, app_config, data_HH=None):
     """
-    Determines urban/rural status for each grid cell based on WorldPop urban extent data.
+    Determines urban/rural status for each grid cell.
+
+    By default, classifies cells using the WorldPop urban extent indicator (`locationWP == 1`).
+    When `app_config.ALIGN_URBAN_RURAL_TO_CENSUS` is True (with sub-national census data),
+    cells within each administrative unit are ranked by building density (`buildingssum`,
+    tie-broken by `HREA`) so that the densest cells matching the census urban building share
+    (adjusted by urban vs. rural households per residential building) are classified as 'urban'
+    and the remainder as 'rural'. This prevents extreme rural-household cramming when
+    WorldPop's urban mask over-classifies densely populated rural regions.
 
     Args:
         grid_gdf: GeoDataFrame of the hexagonal grid with WorldPop data.
         app_config: The configuration module.
+        data_HH: Optional DataFrame with sub-national census data (indexed by region),
+                 required when `ALIGN_URBAN_RURAL_TO_CENSUS` is True.
 
     Returns:
         GeoDataFrame: grid_gdf with an added column for location status.
     """
     print("Determining location status (urban/rural)...")
-    if app_config.COL_LOCATION_WP not in grid_gdf.columns:
-        raise KeyError(f"Required column '{app_config.COL_LOCATION_WP}' not found in grid. Available: {grid_gdf.columns.tolist()}")
+    use_density_ranking = getattr(app_config, 'ALIGN_URBAN_RURAL_TO_CENSUS', False)
 
-    grid_gdf[app_config.COL_LOC_ASSESSED] = grid_gdf.apply(
-        lambda row: "urban" if row[app_config.COL_LOCATION_WP] == 1 else "rural",
-        axis=1
-    )
+    if use_density_ranking and getattr(app_config, 'PROVINCE_DATA_AVAILABLE', False):
+        if data_HH is None:
+            raise ValueError("`data_HH` must be passed to determine_location_status when ALIGN_URBAN_RURAL_TO_CENSUS is True.")
+        if app_config.COL_BUILDINGS_SUM not in grid_gdf.columns:
+            raise KeyError(f"Required column '{app_config.COL_BUILDINGS_SUM}' not found in grid.")
+        if app_config.COL_ADMIN_NAME not in grid_gdf.columns:
+            raise KeyError(f"Required column '{app_config.COL_ADMIN_NAME}' not found in grid.")
+
+        print("Using density-ranked urban/rural classification aligned to sub-national census shares...")
+        nb_urb = float(app_config.NB_OF_HH_PER_RES_BUILDING_URBAN)
+        nb_rur = float(app_config.NB_OF_HH_PER_RES_BUILDING_RURAL)
+        sort_cols = [app_config.COL_BUILDINGS_SUM]
+        if app_config.PROB_ELEC_COL in grid_gdf.columns:
+            sort_cols.append(app_config.PROB_ELEC_COL)
+
+        loc_series = pd.Series("rural", index=grid_gdf.index, dtype="object")
+
+        for region_name, grp in grid_gdf.groupby(app_config.COL_ADMIN_NAME):
+            if region_name not in data_HH.index:
+                # Fallback to WorldPop if region is absent from census table
+                if app_config.COL_LOCATION_WP in grid_gdf.columns:
+                    loc_series.loc[grp.index] = np.where(grp[app_config.COL_LOCATION_WP] == 1, "urban", "rural")
+                continue
+
+            hh_u = float(data_HH.loc[region_name, 'HH_urban'])
+            hh_r = float(data_HH.loc[region_name, 'HH_rural'])
+
+            if hh_u <= 0:
+                loc_series.loc[grp.index] = "rural"
+                continue
+            if hh_r <= 0:
+                loc_series.loc[grp.index] = "urban"
+                continue
+
+            tot_bui = grp[app_config.COL_BUILDINGS_SUM].sum()
+            if tot_bui <= 0:
+                loc_series.loc[grp.index] = "rural"
+                continue
+
+            # Target urban share of total buildings, adjusted by urban vs. rural HH/building ratio
+            eff_urb = hh_u / nb_urb
+            eff_rur = hh_r / nb_rur
+            target_u_share = eff_urb / (eff_urb + eff_rur)
+
+            ordered = grp.sort_values(sort_cols, ascending=[False] * len(sort_cols))
+            nonzero_cells = ordered[ordered[app_config.COL_BUILDINGS_SUM] > 0]
+            if nonzero_cells.empty:
+                continue
+
+            cum_share = nonzero_cells[app_config.COL_BUILDINGS_SUM].cumsum() / tot_bui
+            u_idx = nonzero_cells.index[cum_share <= target_u_share].tolist()
+
+            if not u_idx:
+                u_idx = [nonzero_cells.index[0]]
+            elif len(u_idx) < len(nonzero_cells):
+                # Include the boundary cell if it brings cumulative share closer to target,
+                # while keeping at least one building-bearing cell rural (since hh_r > 0)
+                if len(u_idx) < len(nonzero_cells) - 1:
+                    next_idx = nonzero_cells.index[len(u_idx)]
+                    if abs(cum_share.loc[next_idx] - target_u_share) < abs(cum_share.loc[u_idx[-1]] - target_u_share):
+                        u_idx.append(next_idx)
+
+            # Ensure at least one building-bearing cell remains rural if possible
+            if len(u_idx) >= len(nonzero_cells) and len(nonzero_cells) > 1:
+                u_idx = u_idx[:-1]
+
+            loc_series.loc[u_idx] = "urban"
+
+        grid_gdf[app_config.COL_LOC_ASSESSED] = loc_series
+    else:
+        if app_config.COL_LOCATION_WP not in grid_gdf.columns:
+            raise KeyError(f"Required column '{app_config.COL_LOCATION_WP}' not found in grid. Available: {grid_gdf.columns.tolist()}")
+
+        grid_gdf[app_config.COL_LOC_ASSESSED] = grid_gdf.apply(
+            lambda row: "urban" if row[app_config.COL_LOCATION_WP] == 1 else "rural",
+            axis=1
+        )
     # Other methods
     # grid["locGHSL"] = grid.apply (lambda row: ("urban" if ((row['SMOD'] == 30) or (row['SMOD'] == 21) or (row['SMOD'] == 22) or (row['SMOD' ] == 23))
 #                                              else "rural"), axis=1)
