@@ -184,14 +184,15 @@ UN_ENERGY_YEAR = YEAR
 # -----------------------------------------------------------------------------
 
 # Residential demand parameters
-THRESHOLD_ELEC_ACCESS_URBAN = 0.5
-THRESHOLD_ELEC_ACCESS_RURAL = 0.65
+ALIGN_URBAN_RURAL_TO_CENSUS = True  # Density-ranked urban/rural per county (WorldPop v1.1 over-classifies dense rural highlands)
+THRESHOLD_ELEC_ACCESS_URBAN = 0.95
+THRESHOLD_ELEC_ACCESS_RURAL = 0.85
 MV_LINES_BUFFER_DIST = 500 # meters
 HV_LINES_BUFFER_DIST = 500 # meters
 CORRECTION_FACTOR_URBAN_HH_ACCESS = 1 # For HHwithAccess_urb calculation (calibrated to Census 2019 KNBS Volume 4:
 # 50.4% national, 26.3 rural and 88.4 urban)
-# Parameters below used to determine residential buildings but doesn't affect households numbers
-NB_OF_HH_PER_RES_BUILDING_URBAN = 1.1 # to update depending on the country
+# Parameters below used to determine residential buildings and density-ranked urban/rural building share
+NB_OF_HH_PER_RES_BUILDING_URBAN = 2.0 # Reflects higher multi-household occupancy in Kenyan urban areas (Nairobi 2.08, Mombasa 1.68 HH/total bldg)
 NB_OF_HH_PER_RES_BUILDING_RURAL = 1.0
 
 # Residential energy per HH - Method 1 (Logistic RWI)
