@@ -81,6 +81,8 @@ if "UN_INDUSTRY_NFM" not in globals():
     UN_INDUSTRY_NFM = "B29_1214a"
 if "UN_INDUSTRY_MINING" not in globals():
     UN_INDUSTRY_MINING = "B33_1214e"
+if "ALIGN_URBAN_RURAL_TO_CENSUS" not in globals():
+    ALIGN_URBAN_RURAL_TO_CENSUS = False
 
 # -----------------------------------------------------------------------------
 # PARAMETERS - ADMIN
