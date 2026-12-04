@@ -18,11 +18,20 @@ def calculate_service_buildings_based_elec(grid_gdf, app_config, total_services_
     """
     print("Calculating services electricity (building-based)...")
 
-    if not all(col in grid_gdf.columns for col in [app_config.COL_BUILDINGS_SUM, app_config.COL_RES_BUI, app_config.PROB_ELEC_COL]):
+    if not all(col in grid_gdf.columns for col in [
+        app_config.COL_BUILDINGS_SUM,
+        app_config.COL_RES_BUI,
+        app_config.PROB_ELEC_COL,
+        app_config.COL_STATUS_ELECTRIFIED,
+    ]):
         raise KeyError("One or more required columns for service building electricity calculation are missing.")
 
     grid_gdf[app_config.COL_SER_BUI] = (grid_gdf[app_config.COL_BUILDINGS_SUM] - grid_gdf[app_config.COL_RES_BUI]).clip(lower=0.0)
-    grid_gdf[app_config.COL_SER_BUI_ACC] = grid_gdf[app_config.COL_SER_BUI] * grid_gdf[app_config.PROB_ELEC_COL]
+    grid_gdf[app_config.COL_SER_BUI_ACC] = (
+        grid_gdf[app_config.COL_SER_BUI]
+        * grid_gdf[app_config.PROB_ELEC_COL]
+        * (grid_gdf[app_config.COL_STATUS_ELECTRIFIED] == 'elec')
+    )
 
     total_ser_bui_with_access = grid_gdf[app_config.COL_SER_BUI_ACC].sum()
     print(f"Total services buildings with estimated access: {total_ser_bui_with_access:,.0f}")
